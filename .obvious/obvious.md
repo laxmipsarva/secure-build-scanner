@@ -67,8 +67,10 @@ node dist/cli.js tests/fixtures --format json                  # 108 files, vali
 ## Notes / gotchas
 
 - `dist/` is gitignored build output — run `npm run build` before `node dist/cli.js`.
-- CI (`.github/workflows/test-action.yml`) runs the composite action against
-  `tests/fixtures` with `format: json` on push/PR to `main`.
+- CI on push/PR to `main`: `.github/workflows/test.yml` runs typecheck, unit
+  tests, build, and a CLI smoke test on Node 18/20/22;
+  `.github/workflows/test-action.yml` runs the composite action against
+  `tests/fixtures` with `format: json` and `format: sarif`.
 - Keep `action.yml` inputs in sync with CLI flags in `src/cli.ts` (the action
   shells out to `dist/cli.js`).
 - `bun.lock` should never be committed; npm + `package-lock.json` is the manager.
