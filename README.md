@@ -21,8 +21,10 @@ or production:
   no live target, no API keys, no account, no ruleset to choose. Point it at
   a folder and get a report in seconds.
 - **CI-native output.** Human-readable text, JSON for tooling/dashboards,
-  SARIF for GitHub Code Scanning, and a `--fail-on` severity gate so a
-  pipeline can hard-fail on real risk without wiring up a full SAST platform.
+  SARIF for GitHub Code Scanning, a GitLab SAST report for GitLab's security
+  dashboards, and a `--fail-on` severity gate so a pipeline can hard-fail on
+  real risk without wiring up a full SAST platform. Ready-made integrations:
+  a GitHub Action and a GitLab CI template.
 - **Honest about what it is.** A fast, heuristic first pass meant to run
   alongside, not replace, semantic SAST (CodeQL, Semgrep, Snyk Code), DAST,
   and manual security review.
@@ -125,6 +127,9 @@ node dist/cli.js ./path/to/project --format json
 # SARIF output (for GitHub Code Scanning or any SARIF viewer)
 node dist/cli.js ./path/to/project --format sarif > build-scanner.sarif
 
+# GitLab SAST report (for artifacts:reports:sast in GitLab CI)
+node dist/cli.js ./path/to/project --format gitlab-sast > gl-sast-report.json
+
 # Run only specific rules
 node dist/cli.js ./path/to/project --rules sql-injection,csrf-vulnerabilities
 
@@ -186,7 +191,7 @@ gating is opt-in via that flag (or the Action's `fail-on` input).
 | Input | Values | Output / behavior |
 |---|---|---|
 | `<path>` (positional, default `.`) | directory or file path | Scans that directory (recursively) or single file |
-| `-f, --format <format>` | `text` (default) \| `json` \| `sarif` | `text`: human-readable report on stdout. `json`: the full `ScanResult` object serialized to stdout. `sarif`: a SARIF 2.1.0 log on stdout, with paths relative to the current directory |
+| `-f, --format <format>` | `text` (default) \| `json` \| `sarif` \| `gitlab-sast` | `text`: human-readable report on stdout. `json`: the full `ScanResult` object serialized to stdout. `sarif`: a SARIF 2.1.0 log on stdout. `gitlab-sast`: a GitLab SAST report (security report schema 15.0.7) on stdout. SARIF and GitLab paths are relative to the current directory |
 | `-r, --rules <ids>` | comma-separated rule IDs | Only the listed rules run; an unknown id prints a warning to stderr and contributes no findings |
 | `--fail-on <severity>` | `critical`\|`high`\|`medium`\|`low`\|`info` | Report is printed as usual; process exit code is `1` if any finding at or above that severity exists, `0` otherwise. An invalid value prints an error to stderr and exits `2` |
 | `-l, --list-files` | flag | Text format only: appends the full list of scanned files to the report |
@@ -215,6 +220,7 @@ The action has one output, `sarif-file`: the path to the SARIF report, set only 
 | `formatText(result, opts?)` | `result: ScanResult`, `opts?: { listFiles?: boolean }` | `string` — human-readable report |
 | `formatJson(result)` | `result: ScanResult` | `string` — JSON-serialized `ScanResult` |
 | `formatSarif(result, rules, opts?)` | `result: ScanResult`, `rules: Rule[]`, `opts?: { sourceRoot?, baseDir? }` | `string` — SARIF 2.1.0 log; URIs are relative to `baseDir` (default: `sourceRoot`, which defaults to `result.root`) |
+| `formatGitlabSast(result, rules, opts?)` | `result: ScanResult`, `rules: Rule[]`, `opts?: { sourceRoot?, baseDir?, endTime? }` | `string` — GitLab SAST report (schema 15.0.7); paths are relative to `baseDir`, as for `formatSarif` |
 | `allRules` | — | `Rule[]` — every registered rule |
 
 Each `Finding` in `ScanResult.findings` is `{ ruleId, category, severity, message, file, line, column?, snippet, recommendation }` (see `src/core/types.ts`).
@@ -291,6 +297,42 @@ output, results are only available via the job log and the step's exit code
 (see [Exit-code behavior](#exit-code-behavior) above).
 The action installs its own dependencies and builds from source on each run,
 so the job fails exactly the way a local `--fail-on` run would.
+
+## Use in GitLab CI
+
+Include the template in your project's `.gitlab-ci.yml`:
+
+```yaml
+include:
+  - remote: 'https://raw.githubusercontent.com/laxmipsarva/secure-build-scanner/main/templates/build-scanner.gitlab-ci.yml'
+
+variables:
+  BUILD_SCANNER_FAIL_ON: high
+```
+
+This adds a `build-scanner` job to the `test` stage, on a `node:20` image.
+The job clones and builds the scanner outside your checkout, prints the text
+report to the job log, and saves these files as job artifacts, even when the
+gate fails:
+
+- `gl-sast-report.json`, published as `artifacts:reports:sast`. On GitLab
+  Ultimate, findings show in the merge request security widget and the
+  Vulnerability Report. On other tiers, it's a downloadable file.
+- `build-scanner.sarif` (or `build-scanner.json`), for other tools.
+
+| Variable | Default | Behavior |
+|---|---|---|
+| `BUILD_SCANNER_PATH` | `.` | Directory or file to scan, relative to the project checkout |
+| `BUILD_SCANNER_RULES` | `''` (all rules) | Comma-separated rule IDs to run |
+| `BUILD_SCANNER_FAIL_ON` | `''` (never fails) | Job fails if a finding at or above this severity is present |
+| `BUILD_SCANNER_REPORT_FORMAT` | `sarif` | Extra artifact to keep: `sarif`, `json`, or `none` |
+| `BUILD_SCANNER_VERSION` | `main` | Git tag or branch of build-scanner to run |
+| `BUILD_SCANNER_REPO` | this repo's GitHub URL | Where to clone build-scanner from, such as a mirror |
+
+To pin a release, include the template from a tag instead of `main` and set
+`BUILD_SCANNER_VERSION` to the same tag. To change the job, such as its
+stage, image or `rules:`, redefine `build-scanner` in your own file; GitLab
+merges it with the template's job.
 
 ## Supported operating systems
 

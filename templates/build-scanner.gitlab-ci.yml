@@ -1,0 +1,74 @@
+# build-scanner GitLab CI template
+#
+# Adds a `build-scanner` job to the `test` stage. It writes:
+#   - gl-sast-report.json   GitLab SAST report (artifacts:reports:sast), so findings show in
+#                           merge request widgets and the Vulnerability Report (GitLab Ultimate)
+#   - build-scanner.sarif   (or build-scanner.json) kept as a downloadable job artifact
+# and prints the human-readable report to the job log.
+#
+# Usage, in your project's .gitlab-ci.yml:
+#
+#   include:
+#     - remote: 'https://raw.githubusercontent.com/laxmipsarva/secure-build-scanner/main/templates/build-scanner.gitlab-ci.yml'
+#
+#   variables:
+#     BUILD_SCANNER_FAIL_ON: high      # optional: fail the job on high or critical findings
+#
+# Pin a release by including the template from a tag instead of `main`, and set
+# BUILD_SCANNER_VERSION to the same tag.
+
+variables:
+  # Git ref (tag or branch) of build-scanner to run.
+  BUILD_SCANNER_VERSION: "main"
+  BUILD_SCANNER_REPO: "https://github.com/laxmipsarva/secure-build-scanner.git"
+  # Directory or file to scan, relative to the project checkout.
+  BUILD_SCANNER_PATH: "."
+  # Comma-separated rule IDs to run; empty runs every rule.
+  BUILD_SCANNER_RULES: ""
+  # critical | high | medium | low | info. Empty means the job never fails on findings.
+  BUILD_SCANNER_FAIL_ON: ""
+  # Extra report kept as a job artifact: sarif | json | none.
+  BUILD_SCANNER_REPORT_FORMAT: "sarif"
+
+build-scanner:
+  stage: test
+  image: node:20
+  script:
+    # Install the scanner outside the project directory, so it never scans its own source.
+    - git clone --quiet --depth 1 --branch "$BUILD_SCANNER_VERSION" "$BUILD_SCANNER_REPO" /tmp/build-scanner
+    - (cd /tmp/build-scanner && npm ci --no-audit --no-fund --loglevel=error && npm run build --silent)
+    - |
+      set -- "$BUILD_SCANNER_PATH"
+      if [ -n "$BUILD_SCANNER_RULES" ]; then set -- "$@" --rules "$BUILD_SCANNER_RULES"; fi
+      cli=/tmp/build-scanner/dist/cli.js
+
+      # Human-readable report in the job log.
+      node "$cli" "$@"
+
+      # GitLab SAST report. The --fail-on gate runs on this pass, and its exit code is applied
+      # at the end, so every report is written and uploaded even when the gate trips.
+      gate=0
+      if [ -n "$BUILD_SCANNER_FAIL_ON" ]; then
+        node "$cli" "$@" --format gitlab-sast --fail-on "$BUILD_SCANNER_FAIL_ON" > gl-sast-report.json || gate=$?
+      else
+        node "$cli" "$@" --format gitlab-sast > gl-sast-report.json
+      fi
+
+      case "$BUILD_SCANNER_REPORT_FORMAT" in
+        sarif) node "$cli" "$@" --format sarif > build-scanner.sarif ;;
+        json) node "$cli" "$@" --format json > build-scanner.json ;;
+      esac
+
+      if [ "$gate" -ne 0 ]; then
+        echo "build-scanner: findings at or above '$BUILD_SCANNER_FAIL_ON' severity (exit $gate)."
+      fi
+      exit "$gate"
+  artifacts:
+    when: always
+    paths:
+      - gl-sast-report.json
+      - build-scanner.sarif
+      - build-scanner.json
+    reports:
+      sast: gl-sast-report.json
+    expire_in: 30 days

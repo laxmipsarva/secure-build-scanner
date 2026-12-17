@@ -20,7 +20,9 @@ export async function scan(options: ScanOptions, rules: Rule[]): Promise<ScanRes
     for (const rule of activeRules) {
       if (!ruleAppliesTo(rule, file)) continue;
       try {
-        findings.push(...rule.check(file));
+        // Not push(...results): spreading a very large array overflows the call stack, and the
+        // catch below would then silently drop every finding the rule made for this file.
+        for (const finding of rule.check(file)) findings.push(finding);
       } catch {
         // A single rule failing on a single file should not abort the scan.
       }
