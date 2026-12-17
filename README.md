@@ -247,7 +247,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Secure Build Scanner
-        uses: laxmipsarva/secure-build-scanner@v1.1.1
+        uses: laxmipsarva/secure-build-scanner@v1.2
         with:
           path: .
           fail-on: high
@@ -269,7 +269,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Secure Build Scanner
-        uses: laxmipsarva/secure-build-scanner@v1.1.1
+        uses: laxmipsarva/secure-build-scanner@v1.2
         with:
           path: .
           format: sarif
@@ -304,7 +304,7 @@ Include the template in your project's `.gitlab-ci.yml`:
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/laxmipsarva/secure-build-scanner/main/templates/build-scanner.gitlab-ci.yml'
+  - remote: 'https://raw.githubusercontent.com/laxmipsarva/secure-build-scanner/v1.2/templates/build-scanner.gitlab-ci.yml'
 
 variables:
   BUILD_SCANNER_FAIL_ON: high
@@ -326,10 +326,10 @@ gate fails:
 | `BUILD_SCANNER_RULES` | `''` (all rules) | Comma-separated rule IDs to run |
 | `BUILD_SCANNER_FAIL_ON` | `''` (never fails) | Job fails if a finding at or above this severity is present |
 | `BUILD_SCANNER_REPORT_FORMAT` | `sarif` | Extra artifact to keep: `sarif`, `json`, or `none` |
-| `BUILD_SCANNER_VERSION` | `main` | Git tag or branch of build-scanner to run |
+| `BUILD_SCANNER_VERSION` | `v1.2` | Git tag or branch of build-scanner to run |
 | `BUILD_SCANNER_REPO` | this repo's GitHub URL | Where to clone build-scanner from, such as a mirror |
 
-To pin a release, include the template from a tag instead of `main` and set
+To use another release, include the template from that tag and set
 `BUILD_SCANNER_VERSION` to the same tag. To change the job, such as its
 stage, image or `rules:`, redefine `build-scanner` in your own file; GitLab
 merges it with the template's job.
@@ -348,9 +348,9 @@ and has no OS-specific dependencies.
 ## Version and release policy
 
 Releases are tagged on the `main` branch, which always contains the current
-implementation. Point releases (`v1.1`, `v1.1.1`, ...) are tagged as work
+implementation. Point releases (`v1.1`, `v1.1.1`, `v1.2`, ...) are tagged as work
 lands; `package.json` is the source of truth for the current version number.
-The current release is `v1.1.1`. A rolling major-version tag (e.g. `@v1`) that
+The current release is `v1.2`. A rolling major-version tag (e.g. `@v1`) that
 automatically tracks the latest `v1.x` release is planned but not yet
 published — until then, pin to an exact tag (as in the example above) or a
 commit SHA rather than `main`, since `main` can change without notice.

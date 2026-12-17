@@ -9,17 +9,17 @@
 # Usage, in your project's .gitlab-ci.yml:
 #
 #   include:
-#     - remote: 'https://raw.githubusercontent.com/laxmipsarva/secure-build-scanner/main/templates/build-scanner.gitlab-ci.yml'
+#     - remote: 'https://raw.githubusercontent.com/laxmipsarva/secure-build-scanner/v1.2/templates/build-scanner.gitlab-ci.yml'
 #
 #   variables:
 #     BUILD_SCANNER_FAIL_ON: high      # optional: fail the job on high or critical findings
 #
-# Pin a release by including the template from a tag instead of `main`, and set
+# To use another release, include the template from that tag and set
 # BUILD_SCANNER_VERSION to the same tag.
 
 variables:
   # Git ref (tag or branch) of build-scanner to run.
-  BUILD_SCANNER_VERSION: "main"
+  BUILD_SCANNER_VERSION: "v1.2"
   BUILD_SCANNER_REPO: "https://github.com/laxmipsarva/secure-build-scanner.git"
   # Directory or file to scan, relative to the project checkout.
   BUILD_SCANNER_PATH: "."
