@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -155,4 +156,82 @@ export function formatSarif(result: ScanResult, rules: Rule[], options: SarifOpt
   };
 
   return JSON.stringify(sarif, null, 2);
+}
+
+const gitlabSeverity: Record<Severity, "Critical" | "High" | "Medium" | "Low" | "Info"> = {
+  critical: "Critical",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+  info: "Info",
+};
+
+/** GitLab report timestamps are UTC with no fraction or zone suffix: YYYY-MM-DDTHH:MM:SS. */
+function gitlabTime(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 19);
+}
+
+/** A stable UUID-shaped id, so the same finding keeps the same id across pipelines. */
+function stableId(...parts: (string | number)[]): string {
+  const hex = createHash("sha256").update(parts.join("\0")).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export interface GitlabSastOptions extends SarifOptions {
+  /** When the scan finished, in ms since the epoch. Defaults to now. */
+  endTime?: number;
+}
+
+/**
+ * Serializes a scan as a GitLab SAST report (security report schema 15.x), for the
+ * `artifacts:reports:sast` keyword. File paths are relative to `baseDir`, which should be
+ * the project checkout ($CI_PROJECT_DIR) so GitLab can link findings to source.
+ */
+export function formatGitlabSast(result: ScanResult, rules: Rule[], options: GitlabSastOptions = {}): string {
+  const sourceRoot = options.sourceRoot ?? result.root;
+  const baseDir = options.baseDir ?? sourceRoot;
+  const end = options.endTime ?? Date.now();
+  const ruleById = new Map(rules.map((r) => [r.id, r]));
+
+  const toPath = (file: string): string => relative(baseDir, join(sourceRoot, file)).split(sep).join("/");
+
+  const tool = {
+    id: "build-scanner",
+    name: "build-scanner",
+    version,
+    vendor: { name: "build-scanner" },
+  };
+
+  const report = {
+    version: "15.0.7",
+    scan: {
+      analyzer: tool,
+      scanner: { ...tool, url: "https://github.com/laxmipsarva/secure-build-scanner" },
+      type: "sast",
+      start_time: gitlabTime(end - result.durationMs),
+      end_time: gitlabTime(end),
+      status: "success",
+    },
+    vulnerabilities: result.findings.map((f) => {
+      const file = toPath(f.file);
+      const rule = ruleById.get(f.ruleId);
+      return {
+        id: stableId(f.ruleId, file, f.line, f.column ?? 0, f.message),
+        name: f.category,
+        description: f.message,
+        severity: gitlabSeverity[f.severity],
+        solution: f.recommendation,
+        identifiers: [
+          {
+            type: "build_scanner_rule_id",
+            name: rule ? `${rule.category} (${rule.id})` : f.ruleId,
+            value: f.ruleId,
+          },
+        ],
+        location: { file, start_line: f.line, end_line: f.line },
+      };
+    }),
+  };
+
+  return JSON.stringify(report, null, 2);
 }

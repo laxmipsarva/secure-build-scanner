@@ -3,7 +3,7 @@ import { statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Command } from "commander";
 import { scan } from "./core/scanner.js";
-import { formatJson, formatSarif, formatText } from "./core/report.js";
+import { formatGitlabSast, formatJson, formatSarif, formatText } from "./core/report.js";
 import { allRules } from "./rules/index.js";
 
 const program = new Command();
@@ -14,7 +14,7 @@ program
     "Zero-config static scanner for missing security controls (rate limiting, CAPTCHA, CSRF, bot filtering) and injection, CORS, CSP, GraphQL, and API flaws in Express, Next.js, and Vite apps",
   )
   .argument("[path]", "directory to scan", ".")
-  .option("-f, --format <format>", "output format: text | json | sarif", "text")
+  .option("-f, --format <format>", "output format: text | json | sarif | gitlab-sast", "text")
   .option("-r, --rules <ids>", "comma-separated rule IDs to run (default: all)")
   .option(
     "--fail-on <severity>",
@@ -39,11 +39,12 @@ program
 
     if (opts.format === "json") {
       console.log(formatJson(result));
-    } else if (opts.format === "sarif") {
+    } else if (opts.format === "sarif" || opts.format === "gitlab-sast") {
       // Finding paths are relative to the scanned directory (or a single file's parent);
-      // SARIF URIs are written relative to the cwd so they line up with a CI checkout.
+      // report paths are written relative to the cwd so they line up with a CI checkout.
       const sourceRoot = statSync(root).isFile() ? dirname(root) : root;
-      console.log(formatSarif(result, allRules, { sourceRoot, baseDir: process.cwd() }));
+      const format = opts.format === "sarif" ? formatSarif : formatGitlabSast;
+      console.log(format(result, allRules, { sourceRoot, baseDir: process.cwd() }));
     } else {
       console.log(formatText(result, { listFiles: opts.listFiles }));
     }

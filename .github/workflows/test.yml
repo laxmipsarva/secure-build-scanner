@@ -1,0 +1,51 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # package.json engines is >=18; cover it plus current LTS lines.
+        node: ['18', '20', '22']
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: CLI smoke test
+        run: |
+          node dist/cli.js tests/fixtures/sql-injection.vuln.js
+          # --fail-on must exit 1 when a high finding is present.
+          if node dist/cli.js tests/fixtures/sql-injection.vuln.js --fail-on high > /dev/null; then
+            echo "expected --fail-on high to exit 1" >&2
+            exit 1
+          fi
+          node dist/cli.js tests/fixtures --format gitlab-sast > gl-sast-report.json
+          node -e 'const r = JSON.parse(require("fs").readFileSync("gl-sast-report.json", "utf8")); if (r.scan.type !== "sast" || r.vulnerabilities.length === 0) process.exit(1)'

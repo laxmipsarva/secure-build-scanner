@@ -1,16 +1,33 @@
 import type { Finding, Rule, Severity, SourceFile } from "./types.js";
 
+// Offsets of each line's first character, for the most recently located content. Rules locate
+// many findings in the same file back to back, so one cached entry turns each lookup from a
+// scan of the file up to the offset into a binary search.
+let cachedContent: string | undefined;
+let cachedLineStarts: number[] = [0];
+
+function lineStartsOf(content: string): number[] {
+  if (content !== cachedContent) {
+    const starts = [0];
+    for (let i = content.indexOf("\n"); i !== -1; i = content.indexOf("\n", i + 1)) starts.push(i + 1);
+    cachedContent = content;
+    cachedLineStarts = starts;
+  }
+  return cachedLineStarts;
+}
+
 /** Locates the 1-based line/column for a character offset within file content. */
 export function locateOffset(content: string, offset: number): { line: number; column: number } {
-  let line = 1;
-  let lastNewline = -1;
-  for (let i = 0; i < offset; i++) {
-    if (content[i] === "\n") {
-      line++;
-      lastNewline = i;
-    }
+  const starts = lineStartsOf(content);
+  // Find the last line start <= offset.
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid]! <= offset) lo = mid;
+    else hi = mid - 1;
   }
-  return { line, column: offset - lastNewline };
+  return { line: lo + 1, column: offset - starts[lo]! + 1 };
 }
 
 export function makeFinding(
